@@ -17,6 +17,18 @@
             linear-gradient(90deg, rgba(192, 132, 252, 0.05) 1px, transparent 1px);
         background-size: 40px 40px;
     }
+    .admin-panel {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: rgba(0, 0, 0, 0.95);
+        border: 2px solid #c084fc;
+        border-radius: 12px;
+        padding: 20px;
+        z-index: 1000;
+        max-width: 400px;
+    }
+    .hidden { display: none; }
 </style>
 ```
 
@@ -25,6 +37,50 @@
 <body class="bg-gradient-to-br from-gray-900 via-purple-900 to-black text-white min-h-screen forge-grid">
 
 ```
+<!-- ADMIN LOGIN BUTTON -->
+<button onclick="showAdminLogin()" class="fixed top-4 right-4 z-50 bg-purple-600/50 hover:bg-purple-600 px-4 py-2 rounded text-sm">
+    <i class="fas fa-lock"></i> Admin
+</button>
+
+<!-- ADMIN LOGIN PANEL -->
+<div id="adminLoginPanel" class="admin-panel hidden">
+    <h3 class="text-xl font-bold mb-4">Admin Login</h3>
+    <input 
+        type="password" 
+        id="adminPassword"
+        placeholder="Enter password"
+        class="w-full px-4 py-2 bg-black border border-purple-500 rounded text-white mb-3"
+        onkeypress="if(event.key==='Enter') adminLogin()"
+    >
+    <div class="flex gap-2">
+        <button onclick="adminLogin()" class="flex-1 bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded">
+            Login
+        </button>
+        <button onclick="closeAdminPanel()" class="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded">
+            Close
+        </button>
+    </div>
+    <p id="loginError" class="text-red-400 text-sm mt-2 hidden">Incorrect password</p>
+</div>
+
+<!-- ADMIN PANEL -->
+<div id="adminPanel" class="admin-panel hidden">
+    <div class="flex justify-between items-center mb-4">
+        <h3 class="text-xl font-bold">Post Message</h3>
+        <button onclick="adminLogout()" class="text-sm text-purple-400 hover:text-purple-300">
+            Logout
+        </button>
+    </div>
+    <textarea 
+        id="adminMessageInput"
+        placeholder="Write your message..."
+        class="w-full px-4 py-2 bg-black border border-purple-500 rounded text-white mb-3 h-32"
+    ></textarea>
+    <button onclick="adminPostMessage()" class="w-full bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded font-bold">
+        POST TO BOARD
+    </button>
+</div>
+
 <div class="max-w-5xl mx-auto p-6">
 
     <!-- HEADER -->
@@ -96,30 +152,14 @@
     <!-- PUBLIC MESSAGE BOARD -->
     <section id="messageBoard" class="bg-purple-950/20 border-2 border-purple-500 rounded-xl p-6 mb-12">
         <h2 class="text-2xl font-bold mb-4 flex items-center gap-3">
-            <i class="fas fa-comments"></i> Public Message Board
+            <i class="fas fa-comments"></i> Message Board
         </h2>
 
         <div id="messages" class="space-y-4 mb-6 max-h-96 overflow-y-auto">
             <div class="bg-black/30 border border-purple-700 rounded p-4">
-                <div class="text-sm text-purple-400 mb-2">Welcome Message</div>
+                <div class="text-sm text-purple-400 mb-2">Welcome</div>
                 <p>HOMEFORGE is live. This is your sacred space outside the noise.</p>
             </div>
-        </div>
-
-        <div class="flex gap-3">
-            <input 
-                type="text" 
-                id="messageInput"
-                placeholder="Leave a message..."
-                class="flex-1 px-4 py-3 bg-black border border-purple-500 rounded text-white"
-                onkeypress="if(event.key==='Enter') postMessage()"
-            >
-            <button 
-                onclick="postMessage()"
-                class="px-6 py-3 bg-purple-600 hover:bg-purple-700 rounded font-bold"
-            >
-                POST
-            </button>
         </div>
     </section>
 
@@ -133,53 +173,98 @@
 ```
 
 <script>
+    // Simple password - change this to whatever you want
+    const ADMIN_PASSWORD = 'heartforge2025';
+    let isAdmin = false;
     let messages = [];
 
-    async function loadMessages() {
-        try {
-            const result = await window.storage.get('homeforge_messages');
-            if (result && result.value) {
-                messages = JSON.parse(result.value);
-                renderMessages();
-            }
-        } catch (e) {
-            console.log('No saved messages yet');
+    // Check if already logged in
+    if (localStorage.getItem('adminAuth') === ADMIN_PASSWORD) {
+        isAdmin = true;
+    }
+
+    // Admin functions
+    function showAdminLogin() {
+        if (isAdmin) {
+            document.getElementById('adminPanel').classList.remove('hidden');
+        } else {
+            document.getElementById('adminLoginPanel').classList.remove('hidden');
         }
     }
 
-    async function postMessage() {
-        const input = document.getElementById('messageInput');
+    function adminLogin() {
+        const password = document.getElementById('adminPassword').value;
+        if (password === ADMIN_PASSWORD) {
+            isAdmin = true;
+            localStorage.setItem('adminAuth', ADMIN_PASSWORD);
+            document.getElementById('adminLoginPanel').classList.add('hidden');
+            document.getElementById('loginError').classList.add('hidden');
+            document.getElementById('adminPanel').classList.remove('hidden');
+            document.getElementById('adminPassword').value = '';
+        } else {
+            document.getElementById('loginError').classList.remove('hidden');
+        }
+    }
+
+    function adminLogout() {
+        isAdmin = false;
+        localStorage.removeItem('adminAuth');
+        document.getElementById('adminPanel').classList.add('hidden');
+    }
+
+    function closeAdminPanel() {
+        document.getElementById('adminLoginPanel').classList.add('hidden');
+        document.getElementById('adminPanel').classList.add('hidden');
+    }
+
+    function adminPostMessage() {
+        const input = document.getElementById('adminMessageInput');
         const text = input.value.trim();
         if (!text) return;
 
         const message = {
             id: Date.now(),
             text: text,
-            timestamp: new Date().toLocaleString()
+            timestamp: new Date().toLocaleString(),
+            author: 'HOMEFORGE'
         };
 
         messages.unshift(message);
-        
-        try {
-            await window.storage.set('homeforge_messages', JSON.stringify(messages));
-        } catch (e) {
-            console.error('Failed to save message');
-        }
-        
+        localStorage.setItem('homeforge_public_messages', JSON.stringify(messages));
         input.value = '';
         renderMessages();
+        
+        // Show success feedback
+        const btn = event.target;
+        const originalText = btn.textContent;
+        btn.textContent = 'POSTED!';
+        btn.classList.add('bg-green-600');
+        setTimeout(() => {
+            btn.textContent = originalText;
+            btn.classList.remove('bg-green-600');
+        }, 2000);
     }
 
-    async function deleteMessage(id) {
-        messages = messages.filter(m => m.id !== id);
-        
-        try {
-            await window.storage.set('homeforge_messages', JSON.stringify(messages));
-        } catch (e) {
-            console.error('Failed to delete message');
+    // Load and render messages
+    function loadMessages() {
+        const stored = localStorage.getItem('homeforge_public_messages');
+        if (stored) {
+            try {
+                messages = JSON.parse(stored);
+                renderMessages();
+            } catch (e) {
+                messages = [];
+            }
         }
-        
-        renderMessages();
+    }
+
+    function deleteMessage(id) {
+        if (!isAdmin) return;
+        if (confirm('Delete this message?')) {
+            messages = messages.filter(m => m.id !== id);
+            localStorage.setItem('homeforge_public_messages', JSON.stringify(messages));
+            renderMessages();
+        }
     }
 
     function renderMessages() {
@@ -187,7 +272,7 @@
         if (messages.length === 0) {
             container.innerHTML = `
                 <div class="bg-black/30 border border-purple-700 rounded p-4">
-                    <div class="text-sm text-purple-400 mb-2">Welcome Message</div>
+                    <div class="text-sm text-purple-400 mb-2">Welcome</div>
                     <p>HOMEFORGE is live. This is your sacred space outside the noise.</p>
                 </div>
             `;
@@ -197,16 +282,22 @@
         container.innerHTML = messages.map(msg => `
             <div class="bg-black/30 border border-purple-700 rounded p-4">
                 <div class="flex justify-between items-start mb-2">
-                    <div class="text-sm text-purple-400">${msg.timestamp}</div>
+                    <div>
+                        <div class="text-sm font-bold text-purple-300">${msg.author || 'HOMEFORGE'}</div>
+                        <div class="text-xs text-purple-400">${msg.timestamp}</div>
+                    </div>
+                    ${isAdmin ? `
                     <button onclick="deleteMessage(${msg.id})" class="text-purple-400 hover:text-red-400">
                         <i class="fas fa-times"></i>
                     </button>
+                    ` : ''}
                 </div>
                 <p class="whitespace-pre-wrap">${msg.text}</p>
             </div>
         `).join('');
     }
 
+    // Load messages on page load
     document.addEventListener('DOMContentLoaded', loadMessages);
 </script>
 
